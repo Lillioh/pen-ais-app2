@@ -34,6 +34,10 @@ export default function App() {
   const [currentDraftId, setCurrentDraftId] = useState(null)
   const [saving, setSaving] = useState(false)
 
+  const [aiScore, setAiScore] = useState(null)
+  const [clarity, setClarity] = useState(null)
+  const [tone, setTone] = useState("Not analyzed")
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
@@ -176,6 +180,14 @@ export default function App() {
 
       const data = await res.json()
 
+      setDraft(data.output)
+
+      if (data.metrics) {
+        setAiScore(data.metrics.syntactic_precision)
+        setClarity(data.metrics.clarity)
+        setTone(data.metrics.tone)
+      }
+
       if (data.error) {
         alert(data.error)
         return
@@ -190,6 +202,39 @@ export default function App() {
     }
   }
 
+    function publishPDF() {
+  const printWindow = window.open("", "_blank")
+
+  printWindow.document.write(`
+    <html>
+      <head>
+        <title>${title || "Untitled Draft"}</title>
+        <style>
+          body {
+            font-family: Georgia, serif;
+            padding: 48px;
+            line-height: 1.7;
+            color: #111;
+          }
+          h1 {
+            font-size: 36px;
+          }
+          p {
+            white-space: pre-wrap;
+            font-size: 16px;
+          }
+        </style>
+      </head>
+      <body>
+        <h1>${title || "Untitled Draft"}</h1>
+        <p>${draft}</p>
+      </body>
+    </html>
+  `)
+
+  printWindow.document.close()
+  printWindow.print()
+}
   return (
     <div className="app-shell">
       <aside className={`sidebar ${menu ? 'show' : ''}`}>
@@ -247,7 +292,9 @@ export default function App() {
               {saving ? 'Saving...' : 'Save'}
             </button>
 
-            <button className="publish">Publish</button>
+            <button className="publish" onClick={publishPDF}>
+              Publish
+            </button>
 
             <div className="avatar" />
           </div>
@@ -316,7 +363,9 @@ export default function App() {
               <Radio size={18} />
             </div>
 
-            <Metric label="Syntactic Precision" value={score} />
+            <Metric label="Syntactic Precision" value={aiScore || score} />
+              <Metric label="Clarity" value={clarity || 75} />
+              <p>Tone: {tone}</p>
 
             <div className="draft-list">
               <h3>Saved Drafts</h3>

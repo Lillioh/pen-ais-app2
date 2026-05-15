@@ -1,3 +1,4 @@
+/// <reference types="https://esm.sh/@supabase/functions-js/src/edge-runtime.d.ts" />
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -71,12 +72,36 @@ Deno.serve(async (req: Request) => {
             {
               role: "system",
               content:
-                "You are an advanced AI writing assistant.",
+                "You are an advanced AI writing assistant and writing analyst.",
             },
 
             {
               role: "user",
-              content: `${instruction}\n\n${text}`,
+              content: `
+${instruction}
+
+TEXT:
+${text}
+
+Return ONLY valid JSON.
+
+Format:
+{
+  "output": "improved text here",
+
+  "metrics": {
+    "syntactic_precision": 91,
+    "clarity": 86,
+    "tone": "Academic"
+  }
+}
+
+Rules:
+- syntactic_precision must be between 60-98
+- clarity must be between 60-98
+- tone should be 1-3 words
+- output must contain the rewritten text
+`,
             },
           ],
 
@@ -101,10 +126,25 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const raw = data.choices[0].message.content;
+
+    let parsed;
+
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = {
+        output: raw,
+        metrics: {
+          syntactic_precision: 82,
+          clarity: 80,
+          tone: "Professional",
+        },
+      };
+    }
+
     return new Response(
-      JSON.stringify({
-        output: data.choices[0].message.content,
-      }),
+      JSON.stringify(parsed),
       {
         headers: {
           ...corsHeaders,
