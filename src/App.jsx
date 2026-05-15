@@ -253,27 +253,30 @@ export default function App() {
         <Nav icon={<BarChart3 />} text="Style Studio" disabled />
 
         <div className="draft-list">
-          <h3>Saved Drafts</h3>
+  <h3>SAVED DRAFTS</h3>
 
+        <div className="draft-scroll">
           {drafts.length === 0 && <p>No saved drafts yet.</p>}
 
           {drafts.map((item) => (
             <button
               key={item.id}
               className={`draft-item ${
-                currentDraftId === item.id ? 'active' : ''
+                currentDraftId === item.id ? "active" : ""
               }`}
               onClick={() => openDraft(item)}
             >
-              <b>{item.title || 'Untitled Draft'}</b>
+              <b>{item.title || "Untitled Draft"}</b>
+
               <small>
                 {item.updated_at
                   ? new Date(item.updated_at).toLocaleString()
-                  : 'No update date'}
+                  : "No update date"}
               </small>
             </button>
           ))}
-        </div>  
+        </div>
+      </div>  
       </aside>
 
       <main className="main">
