@@ -3,7 +3,6 @@ import {
   Archive,
   BarChart3,
   BookOpen,
-  Download,
   FileText,
   Grid2X2,
   HelpCircle,
@@ -15,7 +14,6 @@ import {
   Radio,
   Search,
   Settings,
-  Share2,
   Wand2
 } from 'lucide-react'
 
@@ -27,9 +25,14 @@ const sampleDraft = `In the quiet transition between the analog breath and the d
 export default function App() {
   const [session, setSession] = useState(null)
   const [draft, setDraft] = useState(sampleDraft)
+  const [title, setTitle] = useState('')
   const [selectedTool, setSelectedTool] = useState('refine')
   const [menu, setMenu] = useState(false)
   const [loading, setLoading] = useState(false)
+
+  const [drafts, setDrafts] = useState([])
+  const [currentDraftId, setCurrentDraftId] = useState(null)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -44,6 +47,12 @@ export default function App() {
 
     return () => subscription.unsubscribe()
   }, [])
+
+  useEffect(() => {
+    if (session) {
+      loadDrafts()
+    }
+  }, [session])
 
   const wordCount = useMemo(
     () => draft.trim().split(/\s+/).filter(Boolean).length,
@@ -69,6 +78,82 @@ export default function App() {
 
   if (!session) {
     return <Auth />
+  }
+
+  function newDraft() {
+    setCurrentDraftId(null)
+    setTitle('')
+    setDraft('')
+  }
+
+  function openDraft(item) {
+    setCurrentDraftId(item.id)
+    setTitle(item.title || '')
+    setDraft(item.content || '')
+  }
+
+  async function loadDrafts() {
+    const { data, error } = await supabase
+      .from('drafts')
+      .select('*')
+      .order('updated_at', { ascending: false })
+
+    if (error) {
+      alert(error.message)
+      return
+    }
+
+    setDrafts(data || [])
+  }
+
+  async function saveDraft() {
+    setSaving(true)
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        alert('You must be logged in.')
+        return
+      }
+
+      const payload = {
+        user_id: user.id,
+        title: title || 'Untitled Draft',
+        content: draft,
+        updated_at: new Date().toISOString(),
+      }
+
+      if (currentDraftId) {
+        const { error } = await supabase
+          .from('drafts')
+          .update(payload)
+          .eq('id', currentDraftId)
+
+        if (error) throw error
+
+        alert('Draft updated.')
+      } else {
+        const { data, error } = await supabase
+          .from('drafts')
+          .insert([payload])
+          .select()
+          .single()
+
+        if (error) throw error
+
+        setCurrentDraftId(data.id)
+        alert('Draft saved.')
+      }
+
+      await loadDrafts()
+    } catch (error) {
+      alert(error.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function runAI() {
@@ -121,7 +206,9 @@ export default function App() {
           </div>
         </div>
 
-        <button className="new-btn">+ New Draft</button>
+        <button className="new-btn" onClick={newDraft}>
+          + New Draft
+        </button>
 
         <Nav icon={<Grid2X2 />} text="Workshop" />
         <Nav icon={<FileText />} text="The Canvas" active />
@@ -148,14 +235,17 @@ export default function App() {
           <div className="actions">
             <button
               onClick={() => supabase.auth.signOut()}
-              className="logout-btn"
+              className="icon-logout"
             >
               Logout
             </button>
 
-            <Share2 />
-            <Download />
+            
             <MoreVertical />
+
+            <button className="publish" onClick={saveDraft} disabled={saving}>
+              {saving ? 'Saving...' : 'Save'}
+            </button>
 
             <button className="publish">Publish</button>
 
@@ -166,19 +256,21 @@ export default function App() {
         <div className="workspace">
           <section className="editor">
             <div className="meta">
-              <span>PROJECT: OBSIDIAN ECHOES</span>
-              <small>Last edited now</small>
+              <span>{currentDraftId ? 'SAVED DRAFT' : 'NEW DRAFT'}</span>
+              <small>{currentDraftId ? 'Editing saved draft' : 'Not saved yet'}</small>
             </div>
 
             <input
               className="title"
-              defaultValue="The Obsidian Echo: Navigating the Voids of Digital Consciousness"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Untitled Draft"
             />
 
             <div className="stats">
               <span>
                 <BookOpen size={14} />
-                8 min read
+                {Math.max(1, Math.ceil(wordCount / 200))} min read
               </span>
 
               <span>
@@ -190,6 +282,7 @@ export default function App() {
             <textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              placeholder="Start writing your draft here..."
             />
 
             <div className="toolbar">
@@ -224,6 +317,31 @@ export default function App() {
             </div>
 
             <Metric label="Syntactic Precision" value={score} />
+
+            <div className="draft-list">
+              <h3>Saved Drafts</h3>
+
+              {drafts.length === 0 && (
+                <p>No saved drafts yet.</p>
+              )}
+
+              {drafts.map((item) => (
+                <button
+                  key={item.id}
+                  className={`draft-item ${
+                    currentDraftId === item.id ? 'active' : ''
+                  }`}
+                  onClick={() => openDraft(item)}
+                >
+                  <b>{item.title || 'Untitled Draft'}</b>
+                  <small>
+                    {item.updated_at
+                      ? new Date(item.updated_at).toLocaleString()
+                      : 'No update date'}
+                  </small>
+                </button>
+              ))}
+            </div>
           </aside>
         </div>
       </main>
