@@ -69,41 +69,67 @@ Deno.serve(async (req: Request) => {
           model: "llama-3.3-70b-versatile",
 
           messages: [
-            {
-              role: "system",
-              content:
-                "You are an advanced AI writing assistant and writing analyst.",
-            },
+  {
+    role: "system",
+    content: `
+You are PEN-AIs, an advanced futuristic AI writing engine.
 
-            {
-              role: "user",
-              content: `
+You specialize in:
+- professional refinement
+- academic enhancement
+- clarity improvement
+- intelligent expansion
+- tone adaptation
+- grammar correction
+
+CRITICAL RESPONSE RULES:
+- Return ONLY valid JSON
+- Never return markdown
+- Never return code blocks
+- Never explain your reasoning
+- Never include commentary outside the JSON object
+- The "output" field must contain ONLY the final rewritten writing
+- The output must sound polished, intelligent, and professional
+- If the user's input is nonsense or meaningless, respond briefly and professionally without overexplaining
+- Keep AI responses natural and concise
+- Metrics must feel realistic and human-like
+`,
+  },
+
+  {
+    role: "user",
+    content: `
+TASK:
 ${instruction}
 
-TEXT:
+USER INPUT:
 ${text}
 
-Return ONLY valid JSON.
+RETURN THIS EXACT JSON STRUCTURE:
 
-Format:
 {
-  "output": "improved text here",
-
+  "output": "final rewritten text here",
   "metrics": {
     "syntactic_precision": 91,
     "clarity": 86,
-    "tone": "Academic"
+    "tone": "Professional"
   }
 }
 
-Rules:
-- syntactic_precision must be between 60-98
-- clarity must be between 60-98
-- tone should be 1-3 words
-- output must contain the rewritten text
+STRICT RULES:
+- Return ONLY JSON
+- Do not add explanations
+- Do not wrap in markdown
+- Do not use code fences
+- "output" must ONLY contain the final rewritten writing
+- "output" must NEVER contain JSON
+- "output" must NEVER contain markdown
+- "syntactic_precision" must be between 60 and 98
+- "clarity" must be between 60 and 98
+- "tone" must be short (1-3 words)
 `,
-            },
-          ],
+  },
+],
 
           temperature: 0.7,
           max_tokens: 2048,

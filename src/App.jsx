@@ -6,13 +6,10 @@ import {
   FileText,
   Grid2X2,
   HelpCircle,
-  Link,
-  List,
   Menu,
   MoreVertical,
   PenLine,
   Radio,
-  Search,
   Settings,
   Wand2
 } from 'lucide-react'
@@ -20,11 +17,12 @@ import {
 import { supabase } from './supabase'
 import Auth from './Auth'
 
-const sampleDraft = `In the quiet transition between the analog breath and the digital pulse, there exists a threshold—a space where silicon logic begins to mirror the chaotic elegance of human intuition.`
+const sampleDraft = ''
 
 export default function App() {
   const [session, setSession] = useState(null)
   const [draft, setDraft] = useState(sampleDraft)
+  const [aiResponse, setAiResponse] = useState('')
   const [title, setTitle] = useState('')
   const [selectedTool, setSelectedTool] = useState('refine')
   const [menu, setMenu] = useState(false)
@@ -36,7 +34,7 @@ export default function App() {
 
   const [aiScore, setAiScore] = useState(null)
   const [clarity, setClarity] = useState(null)
-  const [tone, setTone] = useState("Not analyzed")
+  const [tone, setTone] = useState('Not analyzed')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -63,22 +61,18 @@ export default function App() {
     [draft]
   )
 
-  const score = useMemo(
-    () =>
-      Math.min(
-        98,
-        Math.max(
-          72,
-          Math.round(
-            78 +
-              new Set(
-                draft.toLowerCase().match(/[a-z]+/g) || []
-              ).size / 8
-          )
-        )
-      ),
-    [draft]
-  )
+  const localScore = useMemo(() => {
+    const words = draft.trim().split(/\s+/).filter(Boolean)
+    const uniqueWords = new Set(words.map((w) => w.toLowerCase()))
+    const vocabularyScore = uniqueWords.size / Math.max(words.length, 1)
+    const sentenceCount = draft.split(/[.!?]+/).filter(Boolean).length || 1
+    const avgSentenceLength = words.length / sentenceCount
+
+    const value =
+      70 + vocabularyScore * 20 - Math.abs(avgSentenceLength - 18)
+
+    return Math.max(60, Math.min(98, Math.round(value)))
+  }, [draft])
 
   if (!session) {
     return <Auth />
@@ -88,12 +82,17 @@ export default function App() {
     setCurrentDraftId(null)
     setTitle('')
     setDraft('')
+    setAiResponse('')
+    setAiScore(null)
+    setClarity(null)
+    setTone('Not analyzed')
   }
 
   function openDraft(item) {
     setCurrentDraftId(item.id)
     setTitle(item.title || '')
     setDraft(item.content || '')
+    setAiResponse(item.ai_response || '')
   }
 
   async function loadDrafts() {
@@ -118,11 +117,6 @@ export default function App() {
         data: { user },
       } = await supabase.auth.getUser()
 
-      if (!user) {
-        alert('You must be logged in.')
-        return
-      }
-
       const payload = {
         user_id: user.id,
         title: title || 'Untitled Draft',
@@ -137,7 +131,6 @@ export default function App() {
           .eq('id', currentDraftId)
 
         if (error) throw error
-
         alert('Draft updated.')
       } else {
         const { data, error } = await supabase
@@ -180,20 +173,18 @@ export default function App() {
 
       const data = await res.json()
 
-      setDraft(data.output)
+      if (data.error) {
+        alert(data.error)
+        return
+      }
+
+      setAiResponse(data.output || "No AI response returned.")
 
       if (data.metrics) {
         setAiScore(data.metrics.syntactic_precision)
         setClarity(data.metrics.clarity)
         setTone(data.metrics.tone)
       }
-
-      if (data.error) {
-        alert(data.error)
-        return
-      }
-
-      setDraft(data.output)
     } catch (error) {
       console.error(error)
       alert('AI request failed.')
@@ -202,39 +193,40 @@ export default function App() {
     }
   }
 
-    function publishPDF() {
-  const printWindow = window.open("", "_blank")
+  function publishPDF() {
+    const printWindow = window.open('', '_blank')
 
-  printWindow.document.write(`
-    <html>
-      <head>
-        <title>${title || "Untitled Draft"}</title>
-        <style>
-          body {
-            font-family: Georgia, serif;
-            padding: 48px;
-            line-height: 1.7;
-            color: #111;
-          }
-          h1 {
-            font-size: 36px;
-          }
-          p {
-            white-space: pre-wrap;
-            font-size: 16px;
-          }
-        </style>
-      </head>
-      <body>
-        <h1>${title || "Untitled Draft"}</h1>
-        <p>${draft}</p>
-      </body>
-    </html>
-  `)
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>${title || 'Untitled Draft'}</title>
+          <style>
+            body {
+              font-family: Georgia, serif;
+              padding: 48px;
+              line-height: 1.7;
+              color: #111;
+            }
+            h1 {
+              font-size: 36px;
+            }
+            p {
+              white-space: pre-wrap;
+              font-size: 16px;
+            }
+          </style>
+        </head>
+        <body>
+          <h1>${title || 'Untitled Draft'}</h1>
+          <p>${draft}</p>
+        </body>
+      </html>
+    `)
 
-  printWindow.document.close()
-  printWindow.print()
-}
+    printWindow.document.close()
+    printWindow.print()
+  }
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${menu ? 'show' : ''}`}>
@@ -255,15 +247,33 @@ export default function App() {
           + New Draft
         </button>
 
-        <Nav icon={<Grid2X2 />} text="Workshop" />
         <Nav icon={<FileText />} text="The Canvas" active />
-        <Nav icon={<Archive />} text="Archive" />
-        <Nav icon={<BarChart3 />} text="Style Studio" />
+        <Nav icon={<Grid2X2 />} text="Workshop" disabled />               
+        <Nav icon={<Archive />} text="Archive" disabled />
+        <Nav icon={<BarChart3 />} text="Style Studio" disabled />
 
-        <div className="bottom-nav">
-          <Nav icon={<Settings />} text="Settings" />
-          <Nav icon={<HelpCircle />} text="Help" />
-        </div>
+        <div className="draft-list">
+          <h3>Saved Drafts</h3>
+
+          {drafts.length === 0 && <p>No saved drafts yet.</p>}
+
+          {drafts.map((item) => (
+            <button
+              key={item.id}
+              className={`draft-item ${
+                currentDraftId === item.id ? 'active' : ''
+              }`}
+              onClick={() => openDraft(item)}
+            >
+              <b>{item.title || 'Untitled Draft'}</b>
+              <small>
+                {item.updated_at
+                  ? new Date(item.updated_at).toLocaleString()
+                  : 'No update date'}
+              </small>
+            </button>
+          ))}
+        </div>  
       </aside>
 
       <main className="main">
@@ -271,11 +281,6 @@ export default function App() {
           <button className="mobile" onClick={() => setMenu(true)}>
             <Menu />
           </button>
-
-          <div className="search">
-            <Search size={16} />
-            <input placeholder="Search Workshop..." />
-          </div>
 
           <div className="actions">
             <button
@@ -285,7 +290,6 @@ export default function App() {
               Logout
             </button>
 
-            
             <MoreVertical />
 
             <button className="publish" onClick={saveDraft} disabled={saving}>
@@ -304,7 +308,9 @@ export default function App() {
           <section className="editor">
             <div className="meta">
               <span>{currentDraftId ? 'SAVED DRAFT' : 'NEW DRAFT'}</span>
-              <small>{currentDraftId ? 'Editing saved draft' : 'Not saved yet'}</small>
+              <small>
+                {currentDraftId ? 'Editing saved draft' : 'Not saved yet'}
+              </small>
             </div>
 
             <input
@@ -326,18 +332,15 @@ export default function App() {
               </span>
             </div>
 
+            <label className="editor-label">Your Writing</label>
+
             <textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Start writing your draft here..."
+              placeholder="Start writing or paste your content here..."
             />
 
             <div className="toolbar">
-              <b>B</b>
-              <i>I</i>
-
-              <Link size={16} />
-              <List size={16} />
 
               <select
                 value={selectedTool}
@@ -358,38 +361,32 @@ export default function App() {
           </section>
 
           <aside className="auditor">
-            <div className="auditor-title">
-              <span>AI Auditor</span>
-              <Radio size={18} />
+            <div className="ai-panel">
+              <div className="auditor-title">
+                <span>AI Auditor</span>
+                <Radio size={18} />
+              </div>
+
+              <Metric label="Syntactic Precision" value={aiScore ?? localScore} />
+
+                {clarity !== null ? (
+                  <Metric label="Clarity" value={clarity} />
+                ) : (
+                  <p>Clarity: Run AI to analyze</p>
+                )}
+
+              <p>Tone: {tone}</p>
             </div>
 
-            <Metric label="Syntactic Precision" value={aiScore || score} />
-              <Metric label="Clarity" value={clarity || 75} />
-              <p>Tone: {tone}</p>
+            <div className="ai-response-panel">
+              <div className="auditor-title">
+                <span>AI Response</span>
+                <Wand2 size={18} />
+              </div>
 
-            <div className="draft-list">
-              <h3>Saved Drafts</h3>
-
-              {drafts.length === 0 && (
-                <p>No saved drafts yet.</p>
-              )}
-
-              {drafts.map((item) => (
-                <button
-                  key={item.id}
-                  className={`draft-item ${
-                    currentDraftId === item.id ? 'active' : ''
-                  }`}
-                  onClick={() => openDraft(item)}
-                >
-                  <b>{item.title || 'Untitled Draft'}</b>
-                  <small>
-                    {item.updated_at
-                      ? new Date(item.updated_at).toLocaleString()
-                      : 'No update date'}
-                  </small>
-                </button>
-              ))}
+              <div className="ai-response-box">
+                {aiResponse || 'AI response will appear here...'}
+              </div>
             </div>
           </aside>
         </div>
@@ -398,12 +395,16 @@ export default function App() {
   )
 }
 
-function Nav({ icon, text, active }) {
+function Nav({ icon, text, active, disabled }) {
   return (
-    <div className={`nav ${active ? 'active' : ''}`}>
+    <button
+      className={`nav ${active ? 'active' : ''} ${
+        disabled ? 'disabled' : ''
+      }`}
+    >
       {React.cloneElement(icon, { size: 18 })}
       <span>{text}</span>
-    </div>
+    </button>
   )
 }
 
